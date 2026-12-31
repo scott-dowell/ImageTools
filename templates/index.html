@@ -78,6 +78,63 @@
       border-radius: 0.375rem;
       min-height: 0;
     }
+    .scan-results-layout {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      gap: 8px;
+    }
+    .preview-pane {
+      position: relative;
+      flex: 0 0 320px;
+      min-width: 220px;
+      max-width: 60%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid #dee2e6;
+      border-radius: 0.375rem;
+      background: #fff;
+    }
+    .preview-pane.preview-hidden {
+      display: none;
+    }
+    .preview-grid {
+      overflow-y: auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 8px;
+      padding: 8px;
+    }
+    .preview-card {
+      min-width: 0;
+      border: 1px solid #e5e7eb;
+      border-radius: 0.25rem;
+      overflow: hidden;
+      background: #f8f9fa;
+    }
+    .preview-card img {
+      width: 100%;
+      height: 96px;
+      object-fit: contain;
+      background: #fff;
+    }
+    .preview-resize-handle {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 8px;
+      height: 100%;
+      cursor: col-resize;
+      z-index: 4;
+    }
+    .folder-table tbody tr[data-folder] {
+      cursor: pointer;
+    }
+    .folder-table tbody tr.row-selected > td {
+      background-color: rgba(13, 110, 253, 0.16) !important;
+    }
     .results-scroll table { margin-bottom: 0; }
     .folder-table tbody tr.row-active > td {
       background-color: rgba(13, 110, 253, 0.08);
@@ -282,6 +339,9 @@
               <button id="jumpToActiveBtn" type="button" class="btn btn-outline-primary btn-sm py-0 px-2 d-none">
                 <i class="bi bi-crosshair me-1"></i>Jump to Active
               </button>
+              <button id="previewToggleBtn" type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Hide image preview">
+                <i class="bi bi-layout-sidebar-reverse"></i>
+              </button>
               <div id="summary" class="text-secondary small">No scan performed yet.</div>
             </div>
           </div>
@@ -406,6 +466,7 @@
     const summarySize = document.getElementById('summarySize');
     const summaryCurrentFile = document.getElementById('summaryCurrentFile');
     const summaryEta = document.getElementById('summaryEta');
+    const previewToggleBtn = document.getElementById('previewToggleBtn');
     let progressTimer = null;
     let currentRunState = 'idle';
     let scanInProgress = false;
@@ -420,6 +481,9 @@
     let lastFolderRenderAt = 0;
     let lastFolderRenderKey = '';
     let lastFolderTableSnapshot = '';
+    let selectedPreviewFolder = '';
+    let previewPaneWidth = Number(localStorage.getItem('ic_preview_width') || 320);
+    let previewPaneHidden = localStorage.getItem('ic_preview_hidden') === 'true';
     let resultsManualScrollLocked = false;
     let isApplyingResultsScroll = false;
     let tableSort = { key: null, direction: null };
@@ -644,6 +708,44 @@
       })));
     }
 
+    async function loadFolderPreview(folder) {
+      selectedPreviewFolder = folder;
+      const pane = folderSummary.querySelector('.preview-pane');
+      const grid = folderSummary.querySelector('.preview-grid');
+      const title = folderSummary.querySelector('.preview-folder-title');
+      if (!pane || !grid) return;
+      if (title) title.textContent = folder.split(/[\\\\/]/).pop() || folder;
+      grid.innerHTML = '<div class="text-muted small p-2">Loading images…</div>';
+      try {
+        const root = document.getElementById('rootFolder').value;
+        const response = await fetch(`/api/preview?folder=${encodeURIComponent(folder)}&root=${encodeURIComponent(root)}`, { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load preview');
+        if (!data.images.length) {
+          grid.innerHTML = '<div class="text-muted small p-2">No images in this folder.</div>';
+          return;
+        }
+        grid.innerHTML = data.images.map((image) => `
+          <div class="preview-card" title="${image.name}">
+            <img src="${image.url}" alt="${image.name}" loading="lazy">
+            <div class="small text-truncate px-2 py-1">${image.name}</div>
+          </div>
+        `).join('');
+      } catch (error) {
+        grid.innerHTML = `<div class="text-danger small p-2">${error.message}</div>`;
+      }
+    }
+
+    function updatePreviewVisibility() {
+      const pane = folderSummary.querySelector('.preview-pane');
+      if (!pane) return;
+      pane.classList.toggle('preview-hidden', previewPaneHidden);
+      previewToggleBtn.innerHTML = previewPaneHidden
+        ? '<i class="bi bi-layout-sidebar-inset"></i>'
+        : '<i class="bi bi-layout-sidebar-reverse"></i>';
+      previewToggleBtn.title = previewPaneHidden ? 'Show image preview' : 'Hide image preview';
+    }
+
     function renderFolderResults(items, force = false) {
       const nextSnapshot = makeFolderTableSnapshot(items);
       if (!force && nextSnapshot === lastFolderTableSnapshot && !hasOpenRowActionMenu) {
@@ -666,8 +768,13 @@
       if (existingScroll) {
         resultsScrollTop = existingScroll.scrollTop;
       }
+      const existingPreviewGrid = folderSummary.querySelector('.preview-grid');
+      const existingPreviewTitle = folderSummary.querySelector('.preview-folder-title');
+      const previewGridHtml = existingPreviewGrid ? existingPreviewGrid.innerHTML : '';
+      const previewTitleText = existingPreviewTitle ? existingPreviewTitle.textContent : 'Image preview';
       activeFolderPath = activeFolder;
       folderSummary.innerHTML = `
+        <div class="scan-results-layout">
         <div class="results-wrapper">
           <div class="bg-light px-3 py-2 border-bottom small fw-semibold text-secondary d-flex align-items-center flex-shrink-0">
             <i class="bi bi-hdd-stack me-2 text-secondary"></i>Folder analysis
@@ -704,7 +811,7 @@
               </thead>
               <tbody class="small">
                 ${sortedItems.map((item) => `
-                  <tr class="${item.status === 'converting' ? 'row-active' : ''}" data-folder="${item.folder}" data-status="${item.status || 'pending'}">
+                  <tr class="${item.status === 'converting' ? 'row-active' : ''}${item.folder === selectedPreviewFolder ? ' row-selected' : ''}" data-folder="${item.folder}" data-status="${item.status || 'pending'}">
                     <td class="folder-path text-truncate" title="${item.folder}">${getDisplayFolderPath(item.folder, root)}</td>
                     <td class="text-end fw-semibold pe-3">${item.count}</td>
                     <td style="width: 120px;">
@@ -744,7 +851,76 @@
             </table>
           </div>
         </div>
+        <aside class="preview-pane" style="flex-basis: ${previewPaneWidth}px;">
+          <span id="previewResizeHandle" class="preview-resize-handle" title="Resize preview"></span>
+          <div class="bg-light px-3 py-2 border-bottom small fw-semibold text-secondary d-flex align-items-center flex-shrink-0">
+            <i class="bi bi-images me-2 text-primary"></i>
+            <span class="preview-folder-title flex-grow-1 text-truncate">Image preview</span>
+            <button type="button" class="btn btn-link btn-sm text-secondary p-0 ms-2" data-preview-close title="Hide preview">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+          <div class="preview-grid">
+            <div class="text-muted small p-2">Select a folder to preview images.</div>
+          </div>
+        </aside>
+        </div>
       `;
+
+      updatePreviewVisibility();
+      const previewPane = folderSummary.querySelector('.preview-pane');
+      const previewResizeHandle = folderSummary.querySelector('#previewResizeHandle');
+      const previewGrid = folderSummary.querySelector('.preview-grid');
+      const previewTitle = folderSummary.querySelector('.preview-folder-title');
+      if (previewGrid && previewGridHtml) previewGrid.innerHTML = previewGridHtml;
+      if (previewTitle && previewTitleText) previewTitle.textContent = previewTitleText;
+      if (previewPane) {
+        previewPane.style.flexBasis = `${previewPaneWidth}px`;
+      }
+      if (previewResizeHandle) {
+        previewResizeHandle.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          const startX = event.clientX;
+          const startWidth = previewPaneWidth;
+          document.body.classList.add('col-resizing');
+          const onMove = (moveEvent) => {
+            previewPaneWidth = Math.max(220, Math.min(window.innerWidth * 0.6, startWidth - (moveEvent.clientX - startX)));
+            previewPane.style.flexBasis = `${previewPaneWidth}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.body.classList.remove('col-resizing');
+            localStorage.setItem('ic_preview_width', String(previewPaneWidth));
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+      }
+      const previewClose = folderSummary.querySelector('[data-preview-close]');
+      if (previewClose) {
+        previewClose.addEventListener('click', () => {
+          previewPaneHidden = true;
+          localStorage.setItem('ic_preview_hidden', 'true');
+          updatePreviewVisibility();
+        });
+      }
+      folderSummary.querySelectorAll('tbody tr[data-folder]').forEach((row) => {
+        row.addEventListener('click', (event) => {
+          if (event.target.closest('.dropdown')) return;
+          const folder = row.dataset.folder;
+          previewPaneHidden = false;
+          localStorage.setItem('ic_preview_hidden', 'false');
+          updatePreviewVisibility();
+          folderSummary.querySelectorAll('tbody tr[data-folder]').forEach((item) => item.classList.remove('row-selected'));
+          row.classList.add('row-selected');
+          loadFolderPreview(folder);
+        });
+      });
+      if (selectedPreviewFolder) {
+        const selectedRow = findFolderRowByPath(folderSummary.querySelector('.results-scroll'), selectedPreviewFolder);
+        if (selectedRow) selectedRow.classList.add('row-selected');
+      }
 
       const scrollContainer = folderSummary.querySelector('.results-scroll');
       if (!scrollContainer) {
@@ -960,6 +1136,12 @@
       });
       return response.json();
     }
+
+    previewToggleBtn.addEventListener('click', () => {
+      previewPaneHidden = !previewPaneHidden;
+      localStorage.setItem('ic_preview_hidden', String(previewPaneHidden));
+      updatePreviewVisibility();
+    });
 
     browseBtn.addEventListener('click', async () => {
       _selectedPath = null;

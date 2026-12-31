@@ -57,6 +57,31 @@ def test_remove_source_file_clears_readonly_attribute(tmp_path: Path) -> None:
     assert not source.exists()
 
 
+def test_api_preview_lists_convertible_images_in_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    Image.new("RGB", (16, 16)).save(folder / "one.jpg")
+    (folder / "notes.txt").write_text("not an image")
+
+    client = app_module.app.test_client()
+    response = client.get("/api/preview", query_string={"folder": str(folder), "root": str(tmp_path)})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["count"] == 1
+    assert payload["images"][0]["name"] == "one.jpg"
+
+
+def test_api_preview_rejects_folder_outside_root(tmp_path: Path) -> None:
+    outside = tmp_path.parent / "outside-preview"
+    outside.mkdir(exist_ok=True)
+
+    client = app_module.app.test_client()
+    response = client.get("/api/preview", query_string={"folder": str(outside), "root": str(tmp_path)})
+
+    assert response.status_code == 403
+
+
 def test_browse_folder_skips_children_that_raise_permission_error(monkeypatch: object, tmp_path: Path) -> None:
     root = tmp_path / "root"
     blocked_dir = root / "blocked"
@@ -217,7 +242,7 @@ def test_index_page_includes_current_app_version() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert APP_VERSION == "1.0.6"
+    assert APP_VERSION == "1.0.7"
     assert f"v{app_module.APP_VERSION}" in response.get_data(as_text=True)
 
 

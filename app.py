@@ -5,8 +5,9 @@ import ctypes
 import string
 from datetime import datetime
 from pathlib import Path, PurePath
+from urllib.parse import urlencode
 
-from flask import Flask, jsonify, make_response, render_template, request
+from flask import Flask, jsonify, make_response, render_template, request, send_file
 
 from converter import (
     build_folder_progress_summary,
@@ -15,9 +16,10 @@ from converter import (
     discover_image_files,
     summarize_folder_status,
     update_folder_statuses,
+    SUPPORTED_EXTENSIONS,
 )
 
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.7"
 
 app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False
@@ -395,6 +397,57 @@ def open_folder():
         return jsonify({"status": "success"})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+def _preview_path_is_within_root(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+@app.route("/api/preview", methods=["GET"])
+def preview_folder():
+    folder_value = request.args.get("folder") or ""
+    root_value = request.args.get("root") or _run_state.get("root") or ""
+    if not folder_value or not root_value:
+        return jsonify({"error": "Folder and root are required"}), 400
+
+    folder = Path(folder_value)
+    root = Path(root_value)
+    if not folder.is_dir() or not _preview_path_is_within_root(folder, root):
+        return jsonify({"error": "Folder is outside the selected root"}), 403
+
+    allowed_extensions = SUPPORTED_EXTENSIONS | {".webp"}
+    images = []
+    for path in sorted(folder.iterdir(), key=lambda item: item.name.lower()):
+        if path.is_file() and path.suffix.lower() in allowed_extensions:
+            images.append({
+                "name": path.name,
+                "path": str(path),
+                "url": f"/api/preview/image?{urlencode({'path': str(path), 'root': str(root)})}",
+            })
+
+    return jsonify({"folder": str(folder), "count": len(images), "images": images})
+
+
+@app.route("/api/preview/image", methods=["GET"])
+def preview_image():
+    path_value = request.args.get("path") or ""
+    root_value = request.args.get("root") or _run_state.get("root") or ""
+    if not path_value:
+        return jsonify({"error": "Image path is required"}), 400
+
+    path = Path(path_value)
+    if not path.is_file():
+        return jsonify({"error": "Image not found"}), 404
+    if root_value and not _preview_path_is_within_root(path, Path(root_value)):
+        return jsonify({"error": "Image is outside the selected root"}), 403
+
+    if path.suffix.lower() not in (SUPPORTED_EXTENSIONS | {".webp"}):
+        return jsonify({"error": "Unsupported image type"}), 415
+    return send_file(path)
 
 
 @app.route("/api/browse", methods=["GET"])
