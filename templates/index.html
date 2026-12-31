@@ -120,6 +120,46 @@
       object-fit: contain;
       background: #fff;
     }
+    .preview-card:hover {
+      border-color: #86b7fe;
+      box-shadow: 0 0 0 1px rgba(13, 110, 253, 0.15);
+    }
+    .preview-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 2050;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.92);
+      cursor: zoom-out;
+    }
+    .preview-lightbox.is-open {
+      display: flex;
+    }
+    .preview-lightbox img {
+      max-width: calc(100vw - 48px);
+      max-height: calc(100vh - 48px);
+      object-fit: contain;
+      border-radius: 0.25rem;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+      cursor: zoom-out;
+    }
+    .preview-lightbox-header {
+      position: absolute;
+      top: 12px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #fff;
+      z-index: 1;
+      pointer-events: none;
+    }
+    .preview-lightbox-header .btn {
+      pointer-events: auto;
+    }
     .preview-resize-handle {
       position: absolute;
       left: 0;
@@ -355,6 +395,16 @@
 
 
 
+  <div id="previewLightbox" class="preview-lightbox" role="dialog" aria-modal="true" aria-label="Full image preview" aria-hidden="true">
+    <div class="preview-lightbox-header">
+      <span id="previewLightboxTitle" class="small text-truncate pe-3"></span>
+      <button id="previewLightboxClose" type="button" class="btn btn-light btn-sm" title="Close full image preview">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+    <img id="previewLightboxImage" alt="Full image preview">
+  </div>
+
   <div class="modal fade" id="browseModal" tabindex="-1" aria-labelledby="browseModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
       <div class="modal-content">
@@ -467,6 +517,10 @@
     const summaryCurrentFile = document.getElementById('summaryCurrentFile');
     const summaryEta = document.getElementById('summaryEta');
     const previewToggleBtn = document.getElementById('previewToggleBtn');
+    const previewLightbox = document.getElementById('previewLightbox');
+    const previewLightboxImage = document.getElementById('previewLightboxImage');
+    const previewLightboxTitle = document.getElementById('previewLightboxTitle');
+    const previewLightboxClose = document.getElementById('previewLightboxClose');
     let progressTimer = null;
     let currentRunState = 'idle';
     let scanInProgress = false;
@@ -482,6 +536,7 @@
     let lastFolderRenderKey = '';
     let lastFolderTableSnapshot = '';
     let selectedPreviewFolder = '';
+    let previewImages = [];
     let previewPaneWidth = Number(localStorage.getItem('ic_preview_width') || 320);
     let previewPaneHidden = localStorage.getItem('ic_preview_hidden') === 'true';
     let resultsManualScrollLocked = false;
@@ -722,18 +777,42 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load preview');
         if (!data.images.length) {
+          previewImages = [];
           grid.innerHTML = '<div class="text-muted small p-2">No images in this folder.</div>';
           return;
         }
-        grid.innerHTML = data.images.map((image) => `
-          <div class="preview-card" title="${image.name}">
-            <img src="${image.url}" alt="${image.name}" loading="lazy">
-            <div class="small text-truncate px-2 py-1">${image.name}</div>
+        previewImages = data.images;
+        grid.innerHTML = data.images.map((image, index) => `
+          <div class="preview-card" data-preview-index="${index}" title="${image.name.replace(/"/g, '&quot;')}">
+            <img src="${image.url}" alt="${image.name.replace(/"/g, '&quot;')}" loading="lazy">
+            <div class="small text-truncate px-2 py-1">${image.name.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
           </div>
         `).join('');
+        grid.querySelectorAll('.preview-card').forEach((card) => {
+          card.addEventListener('dblclick', () => {
+            openPreviewLightbox(Number(card.dataset.previewIndex));
+          });
+        });
       } catch (error) {
         grid.innerHTML = `<div class="text-danger small p-2">${error.message}</div>`;
       }
+    }
+
+    function openPreviewLightbox(index) {
+      const image = previewImages[index];
+      if (!image) return;
+      previewLightboxImage.src = image.url;
+      previewLightboxImage.alt = image.name;
+      previewLightboxTitle.textContent = image.name;
+      previewLightbox.classList.add('is-open');
+      previewLightbox.setAttribute('aria-hidden', 'false');
+      previewLightboxClose.focus();
+    }
+
+    function closePreviewLightbox() {
+      previewLightbox.classList.remove('is-open');
+      previewLightbox.setAttribute('aria-hidden', 'true');
+      previewLightboxImage.removeAttribute('src');
     }
 
     function updatePreviewVisibility() {
@@ -1141,6 +1220,17 @@
       previewPaneHidden = !previewPaneHidden;
       localStorage.setItem('ic_preview_hidden', String(previewPaneHidden));
       updatePreviewVisibility();
+    });
+
+    previewLightboxClose.addEventListener('click', closePreviewLightbox);
+    previewLightboxImage.addEventListener('dblclick', closePreviewLightbox);
+    previewLightbox.addEventListener('dblclick', (event) => {
+      if (event.target === previewLightbox) closePreviewLightbox();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && previewLightbox.classList.contains('is-open')) {
+        closePreviewLightbox();
+      }
     });
 
     browseBtn.addEventListener('click', async () => {
