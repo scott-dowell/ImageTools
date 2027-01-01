@@ -82,6 +82,7 @@
       display: flex;
       flex: 1;
       min-height: 256px;
+      height: 100%;
       gap: 8px;
     }
     .preview-pane {
@@ -89,7 +90,7 @@
       flex: 0 0 320px;
       min-width: 220px;
       min-height: 256px;
-      height: 0;
+      height: auto;
       max-width: 60%;
       display: flex;
       flex-direction: column;
@@ -102,10 +103,11 @@
       display: none;
     }
     .preview-grid {
-      flex: 1 1 0;
-      min-height: 0;
-      height: 0;
-      overflow-y: scroll;
+      flex: 1 1 256px;
+      min-height: 256px;
+      height: 256px;
+      overflow-y: auto;
+      overflow-x: hidden;
       overscroll-behavior: contain;
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
@@ -122,7 +124,7 @@
     }
     .preview-card img {
       width: 100%;
-      height: 96px;
+      height: 128px;
       object-fit: contain;
       background: #fff;
     }

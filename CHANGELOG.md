@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Issue #49: Set the image preview pane and thumbnail grid to explicit 256px minimum heights so scrolling remains usable.
 - Issue #49: Fix the image preview pane to use a 256px useful minimum height and keep thumbnail scrolling active.
 - Issue #48: Keep the image preview pane at a usable minimum height and scroll its thumbnail grid independently.
 - Issue #47: Add a double-click full-viewport image lightbox for scan-result thumbnails.
