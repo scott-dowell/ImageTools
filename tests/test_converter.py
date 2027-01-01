@@ -242,7 +242,7 @@ def test_index_page_includes_current_app_version() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert APP_VERSION == "1.0.13"
+    assert APP_VERSION == "1.0.14"
     assert f"v{app_module.APP_VERSION}" in response.get_data(as_text=True)
 
 
@@ -255,6 +255,10 @@ def test_index_page_includes_thumbnail_lightbox() -> None:
     assert 'id="previewLightbox"' in html
     assert "openPreviewLightbox" in html
     assert "closePreviewLightbox" in html
+    assert 'id="previewLightboxPrevious"' in html
+    assert 'id="previewLightboxNext"' in html
+    assert "ArrowLeft" in html
+    assert "ArrowRight" in html
 
 
 def test_index_page_uses_scrollable_preview_minimum_height() -> None:

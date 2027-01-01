@@ -170,6 +170,27 @@
     .preview-lightbox-header .btn {
       pointer-events: auto;
     }
+    .preview-lightbox-nav {
+      position: absolute;
+      top: 50%;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      transform: translateY(-50%);
+      z-index: 2;
+      pointer-events: none;
+    }
+    .preview-lightbox-nav .btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    }
     .preview-resize-handle {
       position: absolute;
       left: 0;
@@ -412,6 +433,14 @@
         <i class="bi bi-x-lg"></i>
       </button>
     </div>
+    <div class="preview-lightbox-nav">
+      <button id="previewLightboxPrevious" type="button" class="btn btn-light" title="Previous image (Left arrow)" aria-label="Previous image">
+        <i class="bi bi-chevron-left fs-4"></i>
+      </button>
+      <button id="previewLightboxNext" type="button" class="btn btn-light" title="Next image (Right arrow)" aria-label="Next image">
+        <i class="bi bi-chevron-right fs-4"></i>
+      </button>
+    </div>
     <img id="previewLightboxImage" alt="Full image preview">
   </div>
 
@@ -531,6 +560,8 @@
     const previewLightboxImage = document.getElementById('previewLightboxImage');
     const previewLightboxTitle = document.getElementById('previewLightboxTitle');
     const previewLightboxClose = document.getElementById('previewLightboxClose');
+    const previewLightboxPrevious = document.getElementById('previewLightboxPrevious');
+    const previewLightboxNext = document.getElementById('previewLightboxNext');
     let progressTimer = null;
     let currentRunState = 'idle';
     let scanInProgress = false;
@@ -547,6 +578,7 @@
     let lastFolderTableSnapshot = '';
     let selectedPreviewFolder = '';
     let previewImages = [];
+    let previewLightboxIndex = 0;
     let previewPaneWidth = Number(localStorage.getItem('ic_preview_width') || 320);
     let previewPaneHidden = localStorage.getItem('ic_preview_hidden') === 'true';
     let resultsManualScrollLocked = false;
@@ -811,12 +843,19 @@
     function openPreviewLightbox(index) {
       const image = previewImages[index];
       if (!image) return;
+      previewLightboxIndex = index;
       previewLightboxImage.src = image.url;
       previewLightboxImage.alt = image.name;
       previewLightboxTitle.textContent = image.name;
       previewLightbox.classList.add('is-open');
       previewLightbox.setAttribute('aria-hidden', 'false');
       previewLightboxClose.focus();
+    }
+
+    function showPreviewLightboxOffset(offset) {
+      if (!previewImages.length) return;
+      previewLightboxIndex = (previewLightboxIndex + offset + previewImages.length) % previewImages.length;
+      openPreviewLightbox(previewLightboxIndex);
     }
 
     function closePreviewLightbox() {
@@ -1233,13 +1272,22 @@
     });
 
     previewLightboxClose.addEventListener('click', closePreviewLightbox);
+    previewLightboxPrevious.addEventListener('click', () => showPreviewLightboxOffset(-1));
+    previewLightboxNext.addEventListener('click', () => showPreviewLightboxOffset(1));
     previewLightboxImage.addEventListener('dblclick', closePreviewLightbox);
     previewLightbox.addEventListener('dblclick', (event) => {
       if (event.target === previewLightbox) closePreviewLightbox();
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && previewLightbox.classList.contains('is-open')) {
+      if (!previewLightbox.classList.contains('is-open')) return;
+      if (event.key === 'Escape') {
         closePreviewLightbox();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        showPreviewLightboxOffset(-1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        showPreviewLightboxOffset(1);
       }
     });
 
