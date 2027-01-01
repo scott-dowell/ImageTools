@@ -242,7 +242,7 @@ def test_index_page_includes_current_app_version() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert APP_VERSION == "1.0.12"
+    assert APP_VERSION == "1.0.13"
     assert f"v{app_module.APP_VERSION}" in response.get_data(as_text=True)
 
 
