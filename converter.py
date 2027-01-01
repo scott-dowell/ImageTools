@@ -248,6 +248,7 @@ def convert_tree(
         "converted_count": 0,
         "skipped_count": 0,
         "recycled_count": 0,
+        "processed_count": 0,
         "files": [],
     }
     processed_paths: List[Path] = []
@@ -347,6 +348,7 @@ def convert_tree(
             if sig == "stop":
                 break
 
+    results["processed_count"] = len(processed_paths)
     results["folder_progress"] = build_folder_progress_summary(
         root_path,
         processed_paths,

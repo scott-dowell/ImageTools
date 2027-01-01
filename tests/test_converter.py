@@ -242,7 +242,7 @@ def test_index_page_includes_current_app_version() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert APP_VERSION == "1.0.15"
+    assert APP_VERSION == "1.0.16"
     assert f"v{app_module.APP_VERSION}" in response.get_data(as_text=True)
 
 
@@ -512,6 +512,30 @@ def test_run_conversion_leaves_completed_folders_in_done_state(tmp_path: Path) -
     assert app_module._run_state["state"] == "done"
     completed_folder = next(item for item in app_module._run_state["folders"] if item["folder"] == str(folder_dir))
     assert completed_folder["status"] == "done"
+
+
+def test_run_conversion_marks_partial_run_when_not_all_files_processed(tmp_path: Path, monkeypatch: object) -> None:
+    source_dir = tmp_path / "images"
+    source_dir.mkdir()
+    for name in ("one.jpg", "two.jpg"):
+        Image.new("RGB", (16, 16)).save(source_dir / name)
+
+    monkeypatch.setattr(app_module, "convert_tree", lambda *args, **kwargs: {
+        "root": str(source_dir),
+        "converted_count": 1,
+        "skipped_count": 0,
+        "recycled_count": 0,
+        "processed_count": 1,
+        "folder_progress": app_module.summarize_folder_status(source_dir),
+        "files": [],
+    })
+
+    app_module._run_conversion(str(source_dir), 85)
+
+    assert app_module._run_state["completion_status"] == "partial"
+    assert app_module._run_state["processed"] == 1
+    assert app_module._run_state["total"] == 2
+    assert app_module._run_state["progress_percent"] == 50.0
 
 
 def test_update_folder_statuses_transitions_folder_states() -> None:

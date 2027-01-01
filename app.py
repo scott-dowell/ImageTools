@@ -19,7 +19,7 @@ from converter import (
     SUPPORTED_EXTENSIONS,
 )
 
-APP_VERSION = "1.0.15"
+APP_VERSION = "1.0.16"
 
 app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False
@@ -67,6 +67,7 @@ _run_state = {
     "started_at": None,
     "completed_at": None,
     "result": None,
+    "completion_status": "idle",
     "processed_paths": [],
     "completed_paths": [],
     "paused": False,
@@ -106,7 +107,8 @@ def _update_run_state(**updates) -> None:
         _run_state.update(updates)
         if _run_state.get("state") in {"idle", "done"}:
             _run_state["current_file"] = ""
-            _run_state["progress_percent"] = 0.0
+            if "progress_percent" not in updates:
+                _run_state["progress_percent"] = 0.0
 
 
 def select_folder_path(chooser=None) -> str:
@@ -250,6 +252,7 @@ def _run_conversion(root: str, quality: int) -> None:
             started_at=datetime.utcnow(),
             completed_at=None,
             result=None,
+            completion_status="running",
             folders=folder_summary,
             processed_paths=[],
             completed_paths=[],
@@ -258,28 +261,40 @@ def _run_conversion(root: str, quality: int) -> None:
         )
         result = convert_tree(root, quality=quality, on_progress=_on_progress)
         with _run_lock:
+            stop_requested = bool(_run_state.get("stop_requested"))
+        with _run_lock:
             folder_progress = result.get("folder_progress", _run_state.get("folders", []))
             for folder in folder_progress:
                 if folder.get("status") in {"converting", "pending"} and folder.get("progress", 0) >= 100:
                     folder["status"] = "done"
                 elif folder.get("status") == "converting":
-                    folder["status"] = "done"
+                    folder["status"] = "stopped" if stop_requested else "pending"
 
             _run_state["folders"] = folder_progress
 
+        processed_count = int(result.get("processed_count", _run_state.get("processed", 0)) or 0)
+        total_count = int(_run_state.get("total", 0) or 0)
+        partial_run = processed_count < total_count
+        completion_status = "stopped" if stop_requested else ("partial" if partial_run else "complete")
+        progress_percent = round((processed_count / total_count * 100.0) if total_count else 100.0, 1)
         _update_run_state(
             state="done",
             phase="complete",
+            completion_status=completion_status,
+            processed=processed_count,
+            progress_percent=progress_percent,
+            result=result,
             converted_count=result.get("converted_count", 0),
             skipped_count=result.get("skipped_count", 0),
             recycled_count=result.get("recycled_count", 0),
             completed_at=datetime.utcnow(),
-            result=result,
+            stop_requested=stop_requested,
         )
     except Exception as e:
         _update_run_state(
             state="done",
             phase="complete",
+            completion_status="error",
             result={"error": str(e)},
             completed_at=datetime.utcnow(),
         )
@@ -333,6 +348,7 @@ def scan_folder():
             "scan_count": len(files),
             "root": str(root_path),
         },
+        completion_status="idle",
         folders=folder_summary,
         processed_paths=[],
         completed_paths=[],

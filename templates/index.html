@@ -563,6 +563,7 @@
     const previewLightboxPrevious = document.getElementById('previewLightboxPrevious');
     const previewLightboxNext = document.getElementById('previewLightboxNext');
     let progressTimer = null;
+    let lastProgressResponseAt = Date.now();
     let currentRunState = 'idle';
     let scanInProgress = false;
     let cleanupInProgress = false;
@@ -1349,8 +1350,12 @@
 
     async function updateProgress() {
       try {
-        const response = await fetch('/api/progress', { cache: 'no-store' });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        const response = await fetch('/api/progress', { cache: 'no-store', signal: controller.signal });
+        clearTimeout(timeout);
         const data = await response.json();
+        lastProgressResponseAt = Date.now();
         const isRunning = data.state === 'running';
         const isStarting = data.state === 'starting';
         const isScanning = data.phase === 'scanning';
@@ -1431,14 +1436,26 @@
             summary.textContent = `${data.result.count} image(s) found under ${data.result.root}`;
           } else if (data.converted_count !== undefined) {
             const recycledCount = Number(data.recycled_count || 0);
-            summary.textContent = recycledCount > 0
+            const baseStatus = recycledCount > 0
               ? `${data.converted_count} image(s) converted, ${data.skipped_count} skipped (${recycledCount} recycled)`
               : `${data.converted_count} image(s) converted, ${data.skipped_count} skipped`;
+            if (data.completion_status === 'stopped') {
+              summary.textContent = `Stopped: ${baseStatus} (${data.processed}/${data.total} processed)`;
+            } else if (data.completion_status === 'partial') {
+              summary.textContent = `Partial run: ${baseStatus} (${data.processed}/${data.total} processed)`;
+            } else if (data.completion_status === 'error') {
+              summary.textContent = `Conversion error: ${data.result && data.result.error ? data.result.error : 'unknown error'}`;
+            } else {
+              summary.textContent = baseStatus;
+            }
           }
           autoFollowActiveRow = true;
         }
       } catch (error) {
         progressDetail.textContent = `Unable to refresh progress: ${error.message}`;
+      }
+      if (currentRunState === 'running' && Date.now() - lastProgressResponseAt >= 15000) {
+        progressDetail.textContent = 'Progress refresh stalled. Reconnecting to the server…';
       }
       updateJumpToActiveButton();
     }

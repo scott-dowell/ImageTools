@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Issue #52: Distinguish partial/stopped conversion runs from complete runs and stop stale active-folder progress state.
 - Issue #51: Move the hide/show image preview control to the far right of the Scan result header.
 - Issue #50: Add previous/next controls and Left/Right arrow navigation to the full-image preview.
 - Issue #49: Match thumbnail card height to the 128px image height and keep the preview grid scrollable.
