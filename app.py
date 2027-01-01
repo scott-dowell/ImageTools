@@ -19,7 +19,7 @@ from converter import (
     SUPPORTED_EXTENSIONS,
 )
 
-APP_VERSION = "1.0.8"
+APP_VERSION = "1.0.9"
 
 app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False

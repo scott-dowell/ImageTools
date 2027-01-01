@@ -242,7 +242,7 @@ def test_index_page_includes_current_app_version() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert APP_VERSION == "1.0.8"
+    assert APP_VERSION == "1.0.9"
     assert f"v{app_module.APP_VERSION}" in response.get_data(as_text=True)
 
 
@@ -255,6 +255,16 @@ def test_index_page_includes_thumbnail_lightbox() -> None:
     assert 'id="previewLightbox"' in html
     assert "openPreviewLightbox" in html
     assert "closePreviewLightbox" in html
+
+
+def test_index_page_uses_scrollable_preview_minimum_height() -> None:
+    client = app_module.app.test_client()
+
+    response = client.get("/")
+    html = response.get_data(as_text=True)
+
+    assert "min-height: 240px;" in html
+    assert "overflow-y: auto;" in html
 
 
 def test_api_cleanup_route_reports_results(tmp_path: Path) -> None:
